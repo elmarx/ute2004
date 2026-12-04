@@ -28,6 +28,8 @@ let
 
   bindsPrivilegedPort = cfg.webAdmin.enable && cfg.webAdmin.port < 1024;
 
+  proxied = cfg.webAdmin.enable && cfg.webAdmin.virtualHost != null;
+
   preStart = pkgs.writeShellScript "ute2004-dedicated-prestart" ''
     set -euo pipefail
     PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk ]}
@@ -102,7 +104,11 @@ in
     openFirewall = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Open the game, query and (if enabled) web admin ports.";
+      description = ''
+        Open the game and query ports. Also opens the web admin port, or
+        HTTP/HTTPS if the web admin is served via
+        {option}`services.ute2004-dedicated.webAdmin.virtualHost`.
+      '';
     };
 
     webAdmin = {
@@ -111,6 +117,19 @@ in
         type = lib.types.port;
         default = 8075;
         description = "TCP port of the web admin interface.";
+      };
+      virtualHost = lib.mkOption {
+        type = with lib.types; nullOr str;
+        default = null;
+        example = "ute.example.org";
+        description = ''
+          Serve the web admin via an nginx virtual host with this name, using
+          HTTPS with a Let's Encrypt certificate. The web admin port itself is
+          then not opened in the firewall.
+
+          Requires {option}`security.acme.acceptTerms` and
+          {option}`security.acme.defaults.email` to be set.
+        '';
       };
     };
 
@@ -157,7 +176,20 @@ in
 
     networking.firewall = lib.mkIf cfg.openFirewall {
       allowedUDPPorts = [ cfg.port (cfg.port + 1) (cfg.port + 10) ];
-      allowedTCPPorts = lib.optional cfg.webAdmin.enable cfg.webAdmin.port;
+      allowedTCPPorts =
+        if proxied then [ 80 443 ]
+        else lib.optional cfg.webAdmin.enable cfg.webAdmin.port;
+    };
+
+    services.nginx = lib.mkIf proxied {
+      enable = true;
+      recommendedProxySettings = true;
+      recommendedTlsSettings = true;
+      virtualHosts.${cfg.webAdmin.virtualHost} = {
+        enableACME = true;
+        forceSSL = true;
+        locations."/".proxyPass = "http://127.0.0.1:${toString cfg.webAdmin.port}";
+      };
     };
 
     systemd.services.ute2004-dedicated = {
