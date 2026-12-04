@@ -7,10 +7,12 @@
 , libglvnd
 , p7zip
 , unshield
+  # omit client-only content (music, manual, renderers, audio, game binary)
+, serverOnly ? false
 }:
 
 stdenv.mkDerivation (finalAttrs: {
-  pname = "ut2004";
+  pname = if serverOnly then "ut2004-server" else "ut2004";
   version = "3374-preview-9";
 
   src = fetchurl {
@@ -28,7 +30,7 @@ stdenv.mkDerivation (finalAttrs: {
   nativeBuildInputs = [ autoPatchelfHook p7zip unshield ];
 
   # bundled libSDL3, libopenal and libomp in System/ are picked up from $out
-  buildInputs = [ stdenv.cc.cc.lib libglvnd ];
+  buildInputs = [ stdenv.cc.cc.lib ] ++ lib.optional (!serverOnly) libglvnd;
 
   dontStrip = true;
 
@@ -84,6 +86,12 @@ stdenv.mkDerivation (finalAttrs: {
       [English_Manual]=Manual
     )
 
+    ${lib.optionalString serverOnly ''
+      for group in All_Benchmark All_ForceFeedback All_Help All_Music English_Manual; do
+        unset "targets[$group]"
+      done
+    ''}
+
     for group in "''${!targets[@]}"; do
       dest="''${targets[$group]}"
       mkdir -p "$out/$dest"
@@ -110,10 +118,15 @@ stdenv.mkDerivation (finalAttrs: {
                  StreamLineFX.u UT2K4Assault.u UT2K4AssaultFull.u XVoting.u xWebAdmin.u; do
       rm -f "$out/System/$stale"
     done
+    ${lib.optionalString serverOnly ''
+
+      rm -f $out/System/UT2004 $out/System/OpenGLDrv.so $out/System/AntiDrv.so \
+            $out/System/ALAudio.so $out/System/libopenal.so*
+    ''}
   '';
 
   meta = with lib; {
-    description = "Unreal Tournament 2004 (base game data)";
+    description = "Unreal Tournament 2004" + lib.optionalString serverOnly " (dedicated server)";
     homepage = "https://oldunreal.com";
     license = licenses.unfree;
     platforms = [ "x86_64-linux" ];

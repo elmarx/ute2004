@@ -14,7 +14,10 @@
         let
           pkgs = import inputs.nixpkgs { inherit system; config.allowUnfree = true; };
         in {
-        packages.default = pkgs.callPackage ./pkgs/ut2004 { };
+        packages = {
+          default = pkgs.callPackage ./pkgs/ut2004 { };
+          server = pkgs.callPackage ./pkgs/ut2004 { serverOnly = true; };
+        };
       };
     };
 }
