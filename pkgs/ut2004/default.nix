@@ -9,22 +9,20 @@
 , unshield
 }:
 
-let
-  iso = fetchurl {
+stdenv.mkDerivation (finalAttrs: {
+  pname = "ut2004";
+  version = "3374-preview-9";
+
+  src = fetchurl {
     url = "https://files.oldunreal.net/UT2004.ISO";
     hash = "sha256-Q+kYKuILy8D29FiP7mwbM2wmHxRlQDEYoZc7CbGiJUE=";
   };
 
   patch = fetchurl {
-    url = "https://github.com/OldUnreal/UT2004Patches/releases/download/3374-preview-9/OldUnreal-UT2004Patch3374-Linux-60bd31b3.tar.bz2";
+    url = "https://github.com/OldUnreal/UT2004Patches/releases/download/${finalAttrs.version}/OldUnreal-UT2004Patch3374-Linux-60bd31b3.tar.bz2";
     hash = "sha256-DQjjEU3RhOVASvv3UcBxV29XP5E7OYGEFlWcMzCK6q0=";
   };
-in
-stdenv.mkDerivation {
-  pname = "ut2004";
-  version = "3374-preview-9";
 
-  src = iso;
   dontUnpack = true;
 
   nativeBuildInputs = [ autoPatchelfHook p7zip unshield ];
@@ -41,7 +39,7 @@ stdenv.mkDerivation {
     staging=$out/.staging
 
     # 1. Extract ISO → $staging/
-    7z x ${iso} -y -aoa -bso0 -bse2 -snl \
+    7z x $src -y -aoa -bso0 -bse2 -snl \
       -xr!AutoRunData -xr!SoNow \
       -x!'Disk1/layout.bin' -x!'Disk1/Setup.*' -x!'Disk1/setup.*' \
       '-x!*.*' \
@@ -86,10 +84,10 @@ stdenv.mkDerivation {
       [English_Manual]=Manual
     )
 
-    for src in "''${!targets[@]}"; do
-      dest="''${targets[$src]}"
+    for group in "''${!targets[@]}"; do
+      dest="''${targets[$group]}"
       mkdir -p "$out/$dest"
-      cp -rlf "$staging/$src/." "$out/$dest/"
+      cp -rlf "$staging/$group/." "$out/$dest/"
     done
 
     # English_Sounds_Speech_System_Help has no fixed sub-target; copy contents directly
@@ -101,7 +99,7 @@ stdenv.mkDerivation {
     rm -rf "$out/.staging"
 
     # Apply patch (tar.bz2 extracts directly over the game tree)
-    tar -xjf ${patch} -C $out
+    tar -xjf $patch -C $out
 
     # only x86_64 is supported; the ARM64 binaries would fail autoPatchelf
     rm -rf $out/SystemARM64
@@ -121,4 +119,4 @@ stdenv.mkDerivation {
     platforms = [ "x86_64-linux" ];
     maintainers = [ ];
   };
-}
+})
